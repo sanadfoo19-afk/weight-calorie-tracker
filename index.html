@@ -7,19 +7,27 @@
 <style>
 body{font-family:system-ui,sans-serif;background:#f4f7f4;color:#17301f;margin:0;padding:20px}
 .card{background:#fff;border-radius:16px;padding:18px;margin:14px auto;max-width:640px;box-shadow:0 2px 12px #0001}
-input,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #cbd8cd;margin:4px}
+input,button,select{font:inherit;padding:10px;border-radius:10px;border:1px solid #cbd8cd;margin:4px}
 button{background:#1d6b3c;color:#fff;border:0;cursor:pointer}
+button.del{background:#b3261e;padding:4px 10px}
 .big{font-size:42px;font-weight:800}
+.bar{height:14px;background:#e3ece4;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:#1d6b3c}
 li{margin:6px 0}
+canvas{width:100%;height:180px}
 </style>
 </head>
 <body>
 <div class="card">
 <h1>متتبع الوزن والسعرات</h1>
-<p>هدف السعرات اليومي: <b>1500</b> | هدف البروتين: <b>160غ</b> | هدف الوزن: <b>65 كجم</b></p>
+<p>هدف السعرات: <b id="goalCal">1500</b> | هدف البروتين: <b id="goalPro">160غ</b> | هدف الوزن: <b>65 كجم</b></p>
 <div class="big" id="remaining">1500</div>
 <p>سعرة متبقية اليوم | بروتين اليوم: <b id="protein">0غ</b></p>
+<div class="bar"><i id="calBar" style="width:0%"></i></div>
+<p>تقدم البروتين</p>
+<div class="bar"><i id="proBar" style="width:0%;background:#e08a00"></i></div>
 </div>
+
 <div class="card">
 <h2>سجّل وجبة</h2>
 <input id="meal" placeholder="اسم الوجبة">
@@ -28,37 +36,95 @@ li{margin:6px 0}
 <button onclick="addMeal()">إضافة</button>
 <ul id="meals"></ul>
 </div>
+
 <div class="card">
 <h2>سجّل وزن الصباح</h2>
 <input id="weight" type="number" step="0.01" placeholder="الوزن كجم">
 <button onclick="addWeight()">حفظ</button>
+<canvas id="chart" width="600" height="180"></canvas>
 <ul id="weights"></ul>
-<p>متوسط آخر 7 أوزان مسجلة: <b id="avg">—</b></p>
+<p>متوسط أسبوعك الحالي (السبت إلى الجمعة): <b id="weekAvg">—</b></p>
+<p>الفرق عن الأسبوع السابق: <b id="weekDiff">—</b></p>
 </div>
+
+<div class="card">
+<h2>تمرين اليوم</h2>
+<select id="workoutType">
+<option>بوش</option><option>بول</option><option>ليج</option>
+<option>جزء علوي</option><option>جزء سفلي</option>
+<option>نط حبل</option><option>كارديو بوزن الجسم</option><option>راحة</option>
+</select>
+<input id="workoutMin" type="number" placeholder="المدة بالدقائق">
+<button onclick="addWorkout()">حفظ</button>
+<ul id="workouts"></ul>
+</div>
+
 <script>
+const GOAL_CAL=1500,GOAL_PRO=160;
 const today=new Date().toISOString().slice(0,10);
-let db=JSON.parse(localStorage.getItem('tracker')||'{"meals":[],"weights":[]}');
+let db=JSON.parse(localStorage.getItem('tracker')||'{"meals":[],"weights":[],"workouts":[]}');
+db.workouts=db.workouts||[];
 function save(){localStorage.setItem('tracker',JSON.stringify(db));render()}
 function addMeal(){
- const name=meal.value.trim(),cal=+document.getElementById('cal').value,pro=+document.getElementById('pro').value;
- if(!name||!cal)return;
- db.meals.push({date:today,name,cal,pro});save();
+ const name=meal.value.trim(),c=+cal.value,p=+pro.value;
+ if(!name||!c)return;
+ db.meals.push({id:Date.now(),date:today,name,cal:c,pro:p});
+ meal.value=cal.value=pro.value='';save();
 }
+function delMeal(id){db.meals=db.meals.filter(m=>m.id!==id);save()}
 function addWeight(){
  const w=+weight.value;if(!w)return;
  db.weights=db.weights.filter(x=>x.date!==today);
- db.weights.push({date:today,w});save();
+ db.weights.push({date:today,w});weight.value='';save();
+}
+function addWorkout(){
+ db.workouts=db.workouts.filter(x=>x.date!==today);
+ db.workouts.push({date:today,type:workoutType.value,min:+workoutMin.value||0});save();
+}
+function weekStart(d){
+ const x=new Date(d+'T12:00:00');
+ const diff=(x.getDay()+1)%7; // السبت بداية الأسبوع
+ x.setDate(x.getDate()-diff);
+ return x.toISOString().slice(0,10);
+}
+function avg(list){return list.length?list.reduce((s,x)=>s+x.w,0)/list.length:null}
+function drawChart(ws){
+ const ctx=chart.getContext('2d');ctx.clearRect(0,0,600,180);
+ if(ws.length<2){ctx.font='16px system-ui';ctx.fillText('سجّل وزنين على الأقل لعرض الرسم',20,90);return}
+ const vals=ws.map(x=>x.w),min=Math.min(...vals)-0.5,max=Math.max(...vals)+0.5;
+ ctx.strokeStyle='#1d6b3c';ctx.lineWidth=3;ctx.beginPath();
+ ws.forEach((x,i)=>{
+  const px=30+i*(540/(ws.length-1)),py=160-((x.w-min)/(max-min))*140;
+  i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+ });
+ ctx.stroke();
+ ctx.fillStyle='#17301f';ctx.font='14px system-ui';
+ ws.forEach((x,i)=>{
+  const px=30+i*(540/(ws.length-1)),py=160-((x.w-min)/(max-min))*140;
+  ctx.beginPath();ctx.arc(px,py,4,0,7);ctx.fill();
+  ctx.fillText(x.w,px-12,py-10);
+ });
 }
 function render(){
  const todays=db.meals.filter(m=>m.date===today);
- const cal=todays.reduce((s,m)=>s+m.cal,0),pro=todays.reduce((s,m)=>s+(m.pro||0),0);
- remaining.textContent=1500-cal;
- protein.textContent=pro+'غ';
- meals.innerHTML=todays.map(m=>`<li>${m.name}: ${m.cal} سعرة، بروتين ${m.pro||0}غ</li>`).join('');
+ const c=todays.reduce((s,m)=>s+m.cal,0),p=todays.reduce((s,m)=>s+(m.pro||0),0);
+ remaining.textContent=GOAL_CAL-c;
+ protein.textContent=p+'غ';
+ calBar.style.width=Math.min(100,c/GOAL_CAL*100)+'%';
+ proBar.style.width=Math.min(100,p/GOAL_PRO*100)+'%';
+ meals.innerHTML=todays.map(m=>`<li>${m.name}: ${m.cal} سعرة، بروتين ${m.pro||0}غ <button class="del" onclick="delMeal(${m.id})">حذف</button></li>`).join('');
  const ws=[...db.weights].sort((a,b)=>a.date.localeCompare(b.date));
  weights.innerHTML=ws.slice(-7).map(x=>`<li>${x.date}: ${x.w} كجم</li>`).join('');
- const last=ws.slice(-7);
- avg.textContent=last.length?(last.reduce((s,x)=>s+x.w,0)/last.length).toFixed(2)+' كجم':'—';
+ drawChart(ws.slice(-14));
+ const start=weekStart(today);
+ const prevStart=new Date(start+'T12:00:00');prevStart.setDate(prevStart.getDate()-7);
+ const prevKey=prevStart.toISOString().slice(0,10);
+ const cur=avg(ws.filter(x=>weekStart(x.date)===start));
+ const prev=avg(ws.filter(x=>weekStart(x.date)===prevKey));
+ weekAvg.textContent=cur?cur.toFixed(2)+' كجم':'—';
+ weekDiff.textContent=(cur&&prev)?((cur-prev>0?'+':'')+(cur-prev).toFixed(2)+' كجم'):'لا يوجد أسبوع سابق بعد';
+ workouts.innerHTML=[...db.workouts].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,7)
+  .map(x=>`<li>${x.date}: ${x.type}${x.min?'، '+x.min+' دقيقة':''}</li>`).join('');
 }
 render();
 </script>
