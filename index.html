@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متتبع الوزن والسعرات</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4f7f4;color:#17301f;margin:0;padding:20px}
+.card{background:#fff;border-radius:16px;padding:18px;margin:14px auto;max-width:640px;box-shadow:0 2px 12px #0001}
+input,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #cbd8cd;margin:4px}
+button{background:#1d6b3c;color:#fff;border:0;cursor:pointer}
+.big{font-size:42px;font-weight:800}
+li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>متتبع الوزن والسعرات</h1>
+<p>هدف السعرات اليومي: <b>1500</b> | هدف البروتين: <b>160غ</b> | هدف الوزن: <b>65 كجم</b></p>
+<div class="big" id="remaining">1500</div>
+<p>سعرة متبقية اليوم | بروتين اليوم: <b id="protein">0غ</b></p>
+</div>
+<div class="card">
+<h2>سجّل وجبة</h2>
+<input id="meal" placeholder="اسم الوجبة">
+<input id="cal" type="number" placeholder="السعرات">
+<input id="pro" type="number" placeholder="البروتين غ">
+<button onclick="addMeal()">إضافة</button>
+<ul id="meals"></ul>
+</div>
+<div class="card">
+<h2>سجّل وزن الصباح</h2>
+<input id="weight" type="number" step="0.01" placeholder="الوزن كجم">
+<button onclick="addWeight()">حفظ</button>
+<ul id="weights"></ul>
+<p>متوسط آخر 7 أوزان مسجلة: <b id="avg">—</b></p>
+</div>
+<script>
+const today=new Date().toISOString().slice(0,10);
+let db=JSON.parse(localStorage.getItem('tracker')||'{"meals":[],"weights":[]}');
+function save(){localStorage.setItem('tracker',JSON.stringify(db));render()}
+function addMeal(){
+ const name=meal.value.trim(),cal=+document.getElementById('cal').value,pro=+document.getElementById('pro').value;
+ if(!name||!cal)return;
+ db.meals.push({date:today,name,cal,pro});save();
+}
+function addWeight(){
+ const w=+weight.value;if(!w)return;
+ db.weights=db.weights.filter(x=>x.date!==today);
+ db.weights.push({date:today,w});save();
+}
+function render(){
+ const todays=db.meals.filter(m=>m.date===today);
+ const cal=todays.reduce((s,m)=>s+m.cal,0),pro=todays.reduce((s,m)=>s+(m.pro||0),0);
+ remaining.textContent=1500-cal;
+ protein.textContent=pro+'غ';
+ meals.innerHTML=todays.map(m=>`<li>${m.name}: ${m.cal} سعرة، بروتين ${m.pro||0}غ</li>`).join('');
+ const ws=[...db.weights].sort((a,b)=>a.date.localeCompare(b.date));
+ weights.innerHTML=ws.slice(-7).map(x=>`<li>${x.date}: ${x.w} كجم</li>`).join('');
+ const last=ws.slice(-7);
+ avg.textContent=last.length?(last.reduce((s,x)=>s+x.w,0)/last.length).toFixed(2)+' كجم':'—';
+}
+render();
+</script>
+</body>
+</html>
